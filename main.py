@@ -189,7 +189,7 @@ async def process_video(
 
     try:
         if file_size and file_size > MAX_FILE_SIZE:
-            await message.answer("❌ Видео слишком большое! Максимум 20 МБ.")
+            await message.answer("❌ Видео слишком большое! Максимум 20 МБ. [C201]")
             return
 
         status_text = "⏳ Скачиваю видео..."
@@ -202,7 +202,7 @@ async def process_video(
             tg_file = await bot.get_file(file_id)
         except TelegramBadRequest as exc:
             if "file is too big" in str(exc).lower():
-                await _safe_edit(status_msg, "❌ Файл слишком большой! Telegram позволяет ботам скачивать до 20 МБ.")
+                await _safe_edit(status_msg, "❌ Файл слишком большой! Максимум 20 МБ. [C201]")
                 return
             raise
 
@@ -231,23 +231,44 @@ async def process_video(
         if result.trimmed:
             await message.answer("✅ Готово! Видео было обрезано до 60 секунд и превращено в кружок.")
 
+    except ValueError as exc:
+        logger.warning("Invalid media: %s", exc)
+        err_msg = "❌ В файле не найдена видеодорожка. [C202]"
+        if status_msg:
+            await _safe_edit(status_msg, err_msg)
+        else:
+            await message.answer(err_msg)
+
+    except TimeoutError as exc:
+        logger.error("Video processing timeout: %s", exc)
+        err_msg = "❌ Превышено время обработки видео. Попробуй позже. [C302]"
+        if status_msg:
+            await _safe_edit(status_msg, err_msg)
+        else:
+            await message.answer(err_msg)
+
     except TelegramBadRequest as exc:
         logger.error("Telegram API error: %s", exc, exc_info=True)
         if "VOICE_MESSAGES_FORBIDDEN" in str(exc):
-            err_msg = (
-                "❌ Telegram запретил отправку видеосообщений в этот чат "
-                "(проверь настройки приватности голосовых/видеосообщений)."
-            )
+            err_msg = "❌ В настройках приватности Telegram запрещены кружочки. [C401]"
         else:
-            err_msg = f"❌ Ошибка Telegram при отправке кружочка: {str(exc)[:200]}"
+            err_msg = "❌ Не удалось отправить кружочек. Попробуй позже. [C402]"
+        if status_msg:
+            await _safe_edit(status_msg, err_msg)
+        else:
+            await message.answer(err_msg)
+
+    except RuntimeError as exc:
+        logger.error("Video processing error: %s", exc, exc_info=True)
+        err_msg = "❌ Не удалось обработать видео. Попробуй другой файл. [C301]"
         if status_msg:
             await _safe_edit(status_msg, err_msg)
         else:
             await message.answer(err_msg)
 
     except Exception as exc:
-        logger.error("Ошибка обработки видео: %s", exc, exc_info=True)
-        err_msg = f"❌ Не удалось сделать кружочек: {str(exc)[:200]}"
+        logger.error("Unexpected error processing video: %s", exc, exc_info=True)
+        err_msg = "❌ Внутренняя ошибка. Попробуй позже. [C500]"
         if status_msg:
             await _safe_edit(status_msg, err_msg)
         else:
